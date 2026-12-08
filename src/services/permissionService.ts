@@ -11,6 +11,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canAuditDCDN: true,
     canManageDCDNItems: true,
     canExcelDCDN: true,
+    canViewRecovered: true,
+    canManageRecovered: true,
+    canExcelRecovered: true,
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: true,
@@ -26,6 +29,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canAuditDCDN: false,
     canManageDCDNItems: true,
     canExcelDCDN: true,
+    canViewRecovered: true,
+    canManageRecovered: true,
+    canExcelRecovered: true,
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: true,
@@ -41,6 +47,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canAuditDCDN: true,
     canManageDCDNItems: false,
     canExcelDCDN: false,
+    canViewRecovered: true,
+    canManageRecovered: false,
+    canExcelRecovered: false,
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: false,
@@ -109,6 +118,25 @@ export const PERMISSION_FEATURES: PermissionFeatureDef[] = [
     description: 'Xuất danh sách DCĐN ra Excel và import file',
   },
 
+  {
+    key: 'canViewRecovered',
+    module: 'Vật tư thu hồi',
+    name: 'Xem danh sách vật tư thu hồi',
+    description: 'Tra cứu vật tư thiết bị thu hồi',
+  },
+  {
+    key: 'canManageRecovered',
+    module: 'Vật tư thu hồi',
+    name: 'Thêm, sửa & xóa vật tư thu hồi',
+    description: 'Thêm mới, chỉnh sửa hoặc xóa bản ghi vật tư thu hồi',
+  },
+  {
+    key: 'canExcelRecovered',
+    module: 'Vật tư thu hồi',
+    name: 'Nhập & xuất Excel vật tư thu hồi',
+    description: 'Nhập danh sách từ Excel và tải danh sách xuống',
+  },
+
   // Hàng dư
   {
     key: 'canViewSurplus',
@@ -161,7 +189,12 @@ export async function fetchRolePermissionsFromSupabase(): Promise<Record<AppRole
       if (row.role && row.permissions) {
         const role = row.role as AppRole;
         if (result[role]) {
-          result[role] = { ...result[role], ...row.permissions };
+          const saved = row.permissions as Partial<RolePermissions>;
+          result[role] = {
+            ...result[role],
+            ...saved,
+            canManageRecovered: saved.canManageRecovered ?? saved.canExcelRecovered ?? result[role].canManageRecovered,
+          };
         }
       }
     }

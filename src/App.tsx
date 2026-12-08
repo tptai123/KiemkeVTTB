@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { InventoryModule } from './components/InventoryModule';
 import { DCDNModule } from './components/DCDNModule';
+import { RecoveredMaterialsModule, type RecoveredMaterialsControls } from './components/RecoveredMaterialsModule';
 import { SurplusModule } from './components/SurplusModule';
 import { UsersModule } from './components/UsersModule';
 import { PermissionsModule } from './components/PermissionsModule';
@@ -23,14 +24,15 @@ import {
   INITIAL_USER,
 } from './mockData';
 import {
+  AppModule,
   AppRole,
   RolePermissions,
   InventoryItem,
   DCDNItem,
   SurplusItem,
   UserInfo,
-  CollaboratorPresence,
 } from './types';
+import { getCollaboratorId, getRecordEditors, groupCollaborators, useCollaboratorPresence, type EditingRecord } from './services/collaboratorPresence';
 import { ConcurrencyConflictError } from './services/errors';
 import {
   fetchRolePermissionsFromSupabase,
@@ -68,7 +70,7 @@ import {
 import { supabase } from './lib/supabase';
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<'inventory' | 'dcdn' | 'surplus' | 'users' | 'permissions'>('inventory');
+  const [activeModule, setActiveModule] = useState<AppModule>('inventory');
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   // User Auth State
@@ -126,6 +128,8 @@ export default function App() {
       setActiveModule('inventory');
     } else if (activeModule === 'permissions' && !currentUserPermissions.canManagePermissions) {
       setActiveModule('inventory');
+    } else if (activeModule === 'recovered' && !currentUserPermissions.canViewRecovered) {
+      setActiveModule('inventory');
     }
   }, [activeModule, currentUserPermissions]);
 
@@ -169,12 +173,7 @@ export default function App() {
   const [isSurModalOpen, setIsSurModalOpen] = useState(false);
   const [editingSurItem, setEditingSurItem] = useState<SurplusItem | null>(null);
 
-  // Collaborators Presence
-  const [collaborators, setCollaborators] = useState<CollaboratorPresence[]>([]);
-  const presenceChannelRef = useRef<any>(null);
-
-  const activeEditingId = editingInvItem?.id || editingDCDNItem?.id || editingSurItem?.id || null;
-  const activeEditingCode = editingInvItem?.code || editingDCDNItem?.code || editingSurItem?.code || null;
+  const [recoveredEditing, setRecoveredEditing] = useState<EditingRecord | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [importModuleType, setImportModuleType] = useState<'inventory' | 'dcdn' | 'surplus'>('inventory');
@@ -372,17 +371,13 @@ export default function App() {
 
   // Load Surplus data from Supabase on mount
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
+    if (!isSupabaseConfigured || !currentUser) return;
     let isMounted = true;
     fetchSurplusItemsFromSupabase()
       .then((data) => {
         if (!isMounted) return;
-        if (data && data.length > 0) {
-          setSurplusItems(data);
-          setIsSurplusConnected(true);
-        } else {
-          setIsSurplusConnected(true);
-        }
+        setSurplusItems(data);
+        setIsSurplusConnected(true);
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -392,7 +387,7 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [currentUser?.authId, currentUser?.email, currentUser?.id]);
 
   // Supabase Realtime — subscribe to hang_du changes
   useEffect(() => {
@@ -460,86 +455,40 @@ export default function App() {
     };
   }, [currentUser?.email, currentUser?.id, currentUser?.authId]);
 
-  // Supabase Presence Tracking for Online Collaborators & Collision Detection
-  useEffect(() => {
-    const client = supabase;
-    if (!client || !currentUser) return;
-
-    const presenceKey = currentUser.email || currentUser.id || 'user_' + Math.random().toString(36).slice(2, 6);
-    const channel = client.channel('vttb_collaborators_presence', {
-      config: {
-        presence: {
-          key: presenceKey,
-        },
-      },
-    });
-
-    presenceChannelRef.current = channel;
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const presenceState = channel.presenceState<CollaboratorPresence>();
-        const list: CollaboratorPresence[] = [];
-        for (const key of Object.keys(presenceState)) {
-          const presences = presenceState[key];
-          if (presences && presences.length > 0) {
-            list.push(presences[0]);
-          }
-        }
-        setCollaborators(list);
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            userId: currentUser.email || currentUser.name,
-            userName: currentUser.name || currentUser.email,
-            userRole: currentUser.role,
-            activeModule,
-            editingItemId: activeEditingId,
-            editingItemCode: activeEditingCode,
-            onlineAt: new Date().toISOString(),
-          });
-        }
-      });
-
-    return () => {
-      channel.unsubscribe();
-      presenceChannelRef.current = null;
-    };
-  }, [currentUser?.email, currentUser?.name, currentUser?.role]);
-
-  // Broadcast editing item / active module changes via Presence
-  useEffect(() => {
-    if (!presenceChannelRef.current || !currentUser) return;
-    presenceChannelRef.current
-      .track({
-        userId: currentUser.email || currentUser.name,
-        userName: currentUser.name || currentUser.email,
-        userRole: currentUser.role,
-        activeModule,
-        editingItemId: activeEditingId,
-        editingItemCode: activeEditingCode,
-        onlineAt: new Date().toISOString(),
-      })
-      .catch(() => {});
-  }, [activeModule, activeEditingId, activeEditingCode, currentUser]);
+  const editableRecords: Partial<Record<AppModule, EditingRecord | null>> = {
+    inventory: isInvModalOpen && currentUserPermissions.canAuditInventory && isSupabaseConnected ? editingInvItem : null,
+    dcdn: isDCDNModalOpen && currentUserPermissions.canAuditDCDN && isDCDNConnected ? editingDCDNItem : null,
+    surplus: isSurModalOpen && currentUserPermissions.canManageSurplus && editingSurItem?.source === 'supabase' ? editingSurItem : null,
+    recovered: currentUserPermissions.canViewRecovered && currentUserPermissions.canManageRecovered ? recoveredEditing : null,
+  };
+  const activeEditing = editableRecords[activeModule] ?? null;
+  const collaboratorSessions = useCollaboratorPresence(currentUser, activeModule, activeEditing);
+  const collaborators = useMemo(() => groupCollaborators(collaboratorSessions), [collaboratorSessions]);
+  const activeEditors = getRecordEditors(collaboratorSessions, getCollaboratorId(currentUser), activeModule, activeEditing?.id);
 
   // State & Handler for Syncing Data from Supabase
   const [isSyncing, setIsSyncing] = useState(false);
+  const recoveredMaterials = useRef<RecoveredMaterialsControls>(null);
 
   const handleSyncAllData = async () => {
-    if (!isSupabaseConfigured) {
-      showToast('Chưa cấu hình Supabase, không thể đồng bộ', 'info');
-      return;
-    }
     setIsSyncing(true);
     try {
+      if (!isSupabaseConfigured) {
+        if (recoveredMaterials.current) {
+          const refreshed = await recoveredMaterials.current.reload();
+          showToast(refreshed ? 'Đã làm mới dữ liệu vật tư thu hồi trên trình duyệt.' : 'Không thể tải lại vật tư thu hồi.', refreshed ? 'success' : 'error');
+        } else {
+          showToast('Chưa cấu hình Supabase, không thể đồng bộ', 'info');
+        }
+        return;
+      }
       const results = await Promise.allSettled([
         fetchInventoryItems(),
         fetchDCDNItems(),
         fetchRolePermissionsFromSupabase(),
         getSavedSessionUser(),
         fetchSurplusItemsFromSupabase(),
+        recoveredMaterials.current?.reload(),
       ]);
 
       if (results[0].status === 'fulfilled') {
@@ -561,7 +510,11 @@ export default function App() {
         setIsSurplusConnected(true);
       }
 
-      showToast('Đồng bộ dữ liệu Supabase mới nhất thành công!', 'success');
+      if (results.some((result) => result.status === 'rejected') || (results[5].status === 'fulfilled' && results[5].value === false)) {
+        showToast('Một số dữ liệu chưa được đồng bộ. Vui lòng thử lại.', 'error');
+      } else {
+        showToast('Đồng bộ dữ liệu Supabase mới nhất thành công!', 'success');
+      }
     } catch (err) {
       console.error('Lỗi khi đồng bộ dữ liệu:', err);
       showToast('Đồng bộ dữ liệu thất bại', 'error');
@@ -939,20 +892,29 @@ export default function App() {
     showToast('Đã xóa dụng cụ DCĐN thành công', 'info');
   };
 
-  const handleDeleteSurplus = async (id: string) => {
-    if (isSurplusConnected) {
+  const handleDeleteSurplus = async (id: string): Promise<boolean> => {
+    if (!currentUserPermissions.canManageSurplus) {
+      showToast('Tài khoản hiện tại chưa có quyền xóa hàng dư.', 'error');
+      return false;
+    }
+    const item = surplusItems.find((entry) => entry.id === id);
+    if (!item) {
+      showToast('Bản ghi hàng dư không còn trong danh sách.', 'info');
+      return true;
+    }
+
+    if (item.source === 'supabase') {
       try {
         await deleteSurplusItemInSupabase(id);
-        setSurplusItems((prev) => prev.filter((item) => item.id !== id));
-        showToast('Đã xóa hàng dư trên Supabase thành công', 'info');
-        return;
       } catch (err) {
         console.error('Lỗi khi xóa hàng dư trên Supabase:', err);
-        showToast('Lỗi khi xóa trên Supabase', 'error');
+        showToast(err instanceof Error ? err.message : 'Lỗi khi xóa hàng dư trên Supabase.', 'error');
+        return false;
       }
     }
-    setSurplusItems((prev) => prev.filter((item) => item.id !== id));
-    showToast('Đã xóa hàng dư thành công', 'info');
+    setSurplusItems((prev) => prev.filter((entry) => entry.id !== id));
+    showToast(`Đã xóa ${item.name}.`, 'success');
+    return true;
   };
 
   const handleImportInventoryItems = async (itemsToImport: Partial<InventoryItem>[]) => {
@@ -1143,10 +1105,12 @@ export default function App() {
     );
   }
 
+  const hasScrollableTable = activeModule === 'inventory' || activeModule === 'dcdn' || activeModule === 'recovered';
+
   return (
     <div
       className={`bg-slate-50 flex font-sans text-slate-800 antialiased selection:bg-blue-600 selection:text-white ${
-        activeModule === 'inventory' || activeModule === 'dcdn' ? 'h-screen overflow-hidden' : 'min-h-screen'
+        hasScrollableTable ? 'h-screen overflow-hidden' : 'min-h-screen'
       }`}
     >
       {/* Sidebar Navigation */}
@@ -1163,7 +1127,7 @@ export default function App() {
       {/* Main Content Area */}
       <div
         className={`flex-1 flex flex-col transition-all duration-300 ease-in-out min-w-0 ${
-          activeModule === 'inventory' || activeModule === 'dcdn' ? 'h-full overflow-hidden' : ''
+          hasScrollableTable ? 'h-full overflow-hidden' : ''
         } ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'}`}
       >
         <Header
@@ -1185,7 +1149,7 @@ export default function App() {
 
         <main
           className={`flex-1 p-1 sm:p-2 lg:p-2.5 max-w-[1920px] w-full mx-auto relative ${
-            activeModule === 'inventory' || activeModule === 'dcdn' ? 'min-h-0 overflow-hidden flex flex-col' : ''
+            hasScrollableTable ? 'min-h-0 overflow-hidden flex flex-col' : ''
           }`}
         >
           {/* Loading overlay hiển thị tại giao diện module khi đang đồng bộ dữ liệu */}
@@ -1234,6 +1198,17 @@ export default function App() {
               }}
               onExportExcel={handleExportDCDNExcel}
               userPermissions={currentUserPermissions}
+            />
+          )}
+
+          {activeModule === 'recovered' && currentUserPermissions.canViewRecovered && (
+            <RecoveredMaterialsModule
+              ref={recoveredMaterials}
+              canManage={currentUserPermissions.canManageRecovered}
+              canUseExcel={currentUserPermissions.canExcelRecovered}
+              editingCollaborators={activeEditors}
+              onEditingRecordChange={setRecoveredEditing}
+              onShowToast={showToast}
             />
           )}
 
@@ -1299,7 +1274,7 @@ export default function App() {
           currentUserName={currentUser?.name || INITIAL_USER.name}
           isReadOnly={!currentUserPermissions.canAuditInventory}
           canDelete={currentUserPermissions.canManageInventoryItems}
-          collaborators={collaborators}
+          otherEditors={activeEditors}
         />
       )}
 
@@ -1314,7 +1289,7 @@ export default function App() {
           currentUserName={currentUser?.name || INITIAL_USER.name}
           isReadOnly={!currentUserPermissions.canAuditDCDN}
           canDelete={currentUserPermissions.canManageDCDNItems}
-          collaborators={collaborators}
+          otherEditors={activeEditors}
         />
       )}
 
@@ -1328,8 +1303,7 @@ export default function App() {
             ? !currentUserPermissions.canManageSurplus
             : !currentUserPermissions.canAddSurplus
         }
-        collaborators={collaborators}
-        currentUserName={currentUser?.name || INITIAL_USER.name}
+        otherEditors={activeEditors}
       />
 
       <ImportModal

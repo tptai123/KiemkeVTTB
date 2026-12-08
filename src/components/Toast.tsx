@@ -25,7 +25,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onClose }) => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-[72px] right-3 sm:right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-2 sm:px-0 pointer-events-none">
+    <div className="fixed right-3 bottom-3 z-60 flex w-[calc(100%-1.5rem)] max-w-sm flex-col gap-2 pointer-events-none sm:right-5 sm:bottom-5">
       {toasts.map((t) => (
         <div
           key={t.id}

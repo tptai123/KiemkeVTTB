@@ -1,9 +1,9 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { Menu, ChevronDown, LogOut, User, Building, Mail, Shield, RefreshCw, Users } from 'lucide-react';
-import { InventoryItem, UserInfo, CollaboratorPresence } from '../types';
+import { AppModule, UserInfo, CollaboratorPresence } from '../types';
 
 interface HeaderProps {
-  activeModule: 'inventory' | 'dcdn' | 'surplus' | 'users' | 'permissions';
+  activeModule: AppModule;
   setIsMobileOpen: (open: boolean) => void;
   setIsCollapsed: (collapsed: boolean | ((prev: boolean) => boolean)) => void;
   inventoryItems?: { bookQty: number; actualQty: number | null; notFound?: boolean; proposal?: string }[];
@@ -14,6 +14,18 @@ interface HeaderProps {
   onSync?: () => Promise<void> | void;
   isSyncing?: boolean;
   collaborators?: CollaboratorPresence[];
+}
+
+function getModuleTitle(module?: string) {
+  switch (module) {
+    case 'inventory': return 'Kiểm kê VTTB';
+    case 'dcdn': return 'Kiểm kê DCĐN';
+    case 'recovered': return 'Vật tư thu hồi';
+    case 'surplus': return 'Hàng dư';
+    case 'users': return 'User';
+    case 'permissions': return 'Phân quyền';
+    default: return '';
+  }
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -51,23 +63,6 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isDropdownOpen, isCollaboratorsOpen]);
-
-  const getModuleTitle = () => {
-    switch (activeModule) {
-      case 'inventory':
-        return 'Kiểm kê VTTB';
-      case 'dcdn':
-        return 'Kiểm kê DCĐN';
-      case 'surplus':
-        return 'Hàng dư';
-      case 'users':
-        return 'User';
-      case 'permissions':
-        return 'Phân quyền';
-      default:
-        return '';
-    }
-  };
 
   // Calculate stats for inventory navbar — single-pass for loop (O(n) instead of 4×O(n))
   const stats = useMemo(() => {
@@ -115,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2">
           <span className="text-slate-400 font-medium">/</span>
           <h2 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight whitespace-nowrap">
-            {getModuleTitle()}
+            {getModuleTitle(activeModule)}
           </h2>
         </div>
       </div>
@@ -227,8 +222,8 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </div>
                 <div className="max-h-52 overflow-y-auto space-y-1 divide-y divide-slate-50">
-                  {collaborators.map((c, i) => (
-                    <div key={i} className="pt-1.5 first:pt-0 flex items-center justify-between gap-2 px-1">
+                  {collaborators.map((c) => (
+                    <div key={c.userId} className="pt-1.5 first:pt-0 flex items-center justify-between gap-2 px-1">
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold text-slate-800 truncate">
                           {c.userName || c.userId}
@@ -237,13 +232,13 @@ export const Header: React.FC<HeaderProps> = ({
                           {c.userRole || 'Thành viên'}
                         </div>
                       </div>
-                      {c.editingItemCode ? (
-                        <span className="shrink-0 text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-medium max-w-[100px] truncate" title={`Đang sửa ${c.editingItemCode}`}>
-                          Sửa {c.editingItemCode}
+                      {c.editingItemId && c.editingStartedAt ? (
+                        <span className="shrink-0 text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded font-medium max-w-[100px] truncate" title={`Đang sửa ${c.editingItemName || c.editingItemCode || getModuleTitle(c.activeModule)}`}>
+                          Sửa {c.editingItemCode || c.editingItemName || getModuleTitle(c.activeModule)}
                         </span>
                       ) : (
                         <span className="shrink-0 text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded capitalize">
-                          {c.activeModule || 'Online'}
+                          {getModuleTitle(c.activeModule) || 'Online'}
                         </span>
                       )}
                     </div>

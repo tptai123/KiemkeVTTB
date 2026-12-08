@@ -19,6 +19,7 @@ export interface SurplusRow {
 
 export const mapRowToSurplusItem = (row: SurplusRow): SurplusItem => ({
   id: row.id,
+  source: 'supabase',
   code: `SD-${row.id.slice(0, 6)}`,
   name: row.ten_vat_tu || '',
   group: 'Hàng dư',
@@ -138,15 +139,25 @@ export async function deleteSurplusItemInSupabase(id: string): Promise<void> {
   const client = supabase;
   if (!client) throw new Error('Supabase client chưa được cấu hình');
 
-  const { error } = await client
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (sessionError || !session) {
+    throw new Error('Phiên Supabase không còn hiệu lực. Vui lòng đăng nhập lại để xóa hàng dư.');
+  }
+
+  const { data, error, status } = await client
     .from('hang_du')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .select('id');
 
   if (error) {
     console.error('Lỗi xóa hàng dư trên Supabase:', error);
-    throw error;
+    if (status === 401) throw new Error('Phiên Supabase không còn hiệu lực. Vui lòng đăng nhập lại để xóa hàng dư.');
+    if (status === 403 || error.code === '42501') throw new Error('Tài khoản hiện tại chưa có quyền xóa hàng dư trên Supabase.');
+    if (error.code === '23503') throw new Error('Vật tư hàng dư đang được dữ liệu khác tham chiếu nên chưa thể xóa.');
+    throw new Error(`Lỗi khi xóa hàng dư trên Supabase${error.code ? ` (${error.code})` : ''}.`);
   }
+  if (!data?.length) throw new Error('Supabase chưa xóa bản ghi. Bản ghi có thể đã bị xóa hoặc tài khoản chưa có quyền. Hãy đồng bộ để kiểm tra lại.');
 }
 
 export const SURPLUS_STORAGE_BUCKET = 'File hang du';

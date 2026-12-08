@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { EditingCollaboratorsNotice } from './EditingCollaboratorsNotice';
 import {
   X,
   Save,
@@ -24,7 +25,7 @@ interface DCDNModalProps {
   currentUserName: string;
   isReadOnly?: boolean;
   canDelete?: boolean;
-  collaborators?: CollaboratorPresence[];
+  otherEditors?: CollaboratorPresence[];
 }
 
 export const parseVietnameseNumber = (val: string | number): number => {
@@ -148,15 +149,8 @@ export const DCDNModal: React.FC<DCDNModalProps> = ({
   currentUserName,
   isReadOnly = false,
   canDelete = false,
-  collaborators = [],
+  otherEditors = [],
 }) => {
-  const otherEditors = collaborators.filter(
-    (c) =>
-      editingItem &&
-      c.editingItemId === editingItem.id &&
-      c.userName !== currentUserName &&
-      c.userId !== currentUserName
-  );
   const [formData, setFormData] = useState({
     code: '',
     name: '',
@@ -420,18 +414,11 @@ export const DCDNModal: React.FC<DCDNModalProps> = ({
             </div>
           </div>
 
-          {otherEditors.length > 0 && (
-            <div className="mt-2.5 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-300/40 text-amber-200 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-300" />
-              <span>
-                <strong>{otherEditors.map((e) => e.userName).join(', ')}</strong> cũng đang mở dụng cụ này! Cẩn trọng kiểm tra để tránh ghi đè dữ liệu.
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Modal Body */}
         <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 flex-1 no-scrollbar">
+          <EditingCollaboratorsNotice editors={otherEditors} />
           {isReadOnly && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-800 text-xs sm:text-sm font-semibold">
               <Lock className="w-4 h-4 text-amber-600 shrink-0" />

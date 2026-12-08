@@ -2,15 +2,16 @@ import React from 'react';
 import {
   ClipboardList,
   Wrench,
+  PackageOpen,
   PackagePlus,
   Users,
   Shield,
 } from 'lucide-react';
-import { RolePermissions } from '../types';
+import { AppModule, RolePermissions } from '../types';
 
 interface SidebarProps {
-  activeModule: 'inventory' | 'dcdn' | 'surplus' | 'users' | 'permissions';
-  setActiveModule: (module: 'inventory' | 'dcdn' | 'surplus' | 'users' | 'permissions') => void;
+  activeModule: AppModule;
+  setActiveModule: (module: AppModule) => void;
   isCollapsed: boolean;
   setIsCollapsed: (collapsed: boolean | ((prev: boolean) => boolean)) => void;
   isMobileOpen: boolean;
@@ -39,6 +40,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Kiểm kê DCĐN',
       icon: Wrench,
       visible: userPermissions ? userPermissions.canViewDCDN : true,
+    },
+    {
+      id: 'recovered' as const,
+      label: 'Vật tư thu hồi',
+      icon: PackageOpen,
+      visible: userPermissions ? userPermissions.canViewRecovered : true,
     },
     {
       id: 'surplus' as const,
@@ -122,6 +129,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <div key={item.id} className="relative group">
                 <button
+                  aria-label={item.label}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
                     setActiveModule(item.id);
                     // Tự động đóng/thu gọn thanh sidebar khi chọn module
@@ -146,7 +155,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 {/* Tooltip on collapse with smooth animation & arrow pointer */}
                 {isCollapsed && (
-                  <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-xl opacity-0 scale-95 -translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:translate-x-0 transition-all duration-200 whitespace-nowrap z-50 flex items-center">
+                  <div className={`absolute left-full ml-3 top-1/2 -translate-y-1/2 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg shadow-xl opacity-0 scale-95 -translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:scale-100 group-hover:translate-x-0 transition-all duration-200 whitespace-nowrap z-50 items-center ${isMobileOpen ? 'flex' : 'hidden lg:flex'}`}>
                     {/* Left arrow pointer */}
                     <span className="absolute -left-1 top-1/2 -translate-y-1/2 w-2 h-2 bg-slate-900 rotate-45" />
                     <span className="relative z-10">{item.label}</span>

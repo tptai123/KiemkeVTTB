@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { EditingCollaboratorsNotice } from './EditingCollaboratorsNotice';
 import {
   X,
   Save,
@@ -17,8 +18,7 @@ interface SurplusModalProps {
   onSave: (item: Partial<SurplusItem>, imageFile?: File | null) => Promise<void> | void;
   editingItem?: SurplusItem | null;
   isReadOnly?: boolean;
-  collaborators?: CollaboratorPresence[];
-  currentUserName?: string;
+  otherEditors?: CollaboratorPresence[];
 }
 
 // Hàm nén ảnh trước khi lưu
@@ -81,16 +81,8 @@ export const SurplusModal: React.FC<SurplusModalProps> = ({
   onSave,
   editingItem,
   isReadOnly = false,
-  collaborators = [],
-  currentUserName = '',
+  otherEditors = [],
 }) => {
-  const otherEditors = collaborators.filter(
-    (c) =>
-      editingItem &&
-      c.editingItemId === editingItem.id &&
-      c.userName !== currentUserName &&
-      c.userId !== currentUserName
-  );
 
   const [formData, setFormData] = useState({
     code: '',
@@ -265,18 +257,11 @@ export const SurplusModal: React.FC<SurplusModalProps> = ({
             </button>
           </div>
 
-          {otherEditors.length > 0 && (
-            <div className="mt-3 px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-300/40 text-amber-200 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-300" />
-              <span>
-                <strong>{otherEditors.map((e) => e.userName).join(', ')}</strong> cũng đang mở vật tư này! Cẩn trọng kiểm tra để tránh ghi đè dữ liệu.
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Modal Body */}
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-4 flex-1 no-scrollbar">
+          <EditingCollaboratorsNotice editors={otherEditors} />
           {isReadOnly && (
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-2 text-amber-800 text-xs sm:text-sm font-semibold">
               <Lock className="w-4 h-4 text-amber-600 shrink-0" />

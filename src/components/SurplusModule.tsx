@@ -23,7 +23,7 @@ interface SurplusModuleProps {
   items: SurplusItem[];
   onAddItem: () => void;
   onEditItem: (item: SurplusItem) => void;
-  onDeleteItem: (id: string) => void;
+  onDeleteItem: (id: string) => Promise<boolean>;
   onViewDetail?: (item: SurplusItem) => void;
   onOpenImport?: () => void;
   onShowToast: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -188,6 +188,17 @@ export const SurplusModule: React.FC<SurplusModuleProps> = ({
 
   // Modal xác nhận xóa vật tư
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<SurplusItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const confirmDelete = async () => {
+    if (!deleteConfirmItem || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      if (await onDeleteItem(deleteConfirmItem.id)) setDeleteConfirmItem(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const conditionDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -700,22 +711,19 @@ export const SurplusModule: React.FC<SurplusModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setDeleteConfirmItem(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 Hủy bỏ
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (deleteConfirmItem) {
-                    onDeleteItem(deleteConfirmItem.id);
-                    setDeleteConfirmItem(null);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 shadow-md shadow-red-500/20 cursor-pointer"
+                onClick={confirmDelete}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 shadow-md shadow-red-500/20 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-4 h-4" />
-                <span>Xác nhận xóa</span>
+                <span>{isDeleting ? 'Đang xóa…' : 'Xác nhận xóa'}</span>
               </button>
             </div>
           </div>

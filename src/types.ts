@@ -44,6 +44,7 @@ export interface DCDNItem {
 
 export interface SurplusItem {
   id: string;
+  source?: 'supabase';
   code: string;
   name: string;
   group: string;
@@ -66,10 +67,13 @@ export interface CollaboratorPresence {
   activeModule?: string;
   editingItemId?: string | null;
   editingItemCode?: string | null;
+  editingItemName?: string | null;
+  editingStartedAt?: string | null;
   onlineAt?: string;
 }
 
 export type InventoryStatus = 'all' | 'match' | 'missing' | 'surplus' | 'pending';
+export type AppModule = 'inventory' | 'dcdn' | 'recovered' | 'surplus' | 'users' | 'permissions';
 
 export type AppRole = 'Quản trị viên' | 'Thủ kho' | 'Người kiểm kê';
 
@@ -85,6 +89,10 @@ export interface RolePermissions {
   canAuditDCDN: boolean;
   canManageDCDNItems: boolean;
   canExcelDCDN: boolean;
+
+  canViewRecovered: boolean;
+  canManageRecovered: boolean;
+  canExcelRecovered: boolean;
 
   // Hàng dư
   canViewSurplus: boolean;
