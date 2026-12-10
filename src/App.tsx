@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import * as XLSX from 'xlsx';
+import { downloadExcelRecords } from './services/excelExport';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { InventoryModule } from './components/InventoryModule';
@@ -983,68 +983,21 @@ export default function App() {
     showToast(`Đã import thành công ${count} bản ghi vào ${modLabel}`, 'success');
   };
 
-  const handleExportDCDNExcel = () => {
-    if (dcdnItems.length === 0) {
-      showToast('Không có dữ liệu DCĐN để xuất Excel', 'info');
-      return;
-    }
-
-    const exportData = dcdnItems.map((item, index) => ({
-      Stt: index + 1,
-      'Mã DCĐN': item.code || '',
-      'Tên dụng cụ đo nghiệm / đồ nghề': item.name || '',
-      Kho: item.warehouse || '',
-      ĐVT: item.unit || '',
-      'SL tồn': item.bookQty ?? 0,
-      'SL kiểm': item.actualQty !== null && item.actualQty !== undefined ? item.actualQty : '',
-      'Vị trí': item.location || '',
-      'Ghi chú': item.notes || '',
-      'Đề xuất xử lý': item.proposal || '',
-      'Lý do đề xuất': item.proposalReason || '',
-      'Tìm hàng': item.notFound ? 'Có' : '',
-    }));
-
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    worksheet['!cols'] = [
-      { wch: 6 },
-      { wch: 20 },
-      { wch: 42 },
-      { wch: 14 },
-      { wch: 10 },
-      { wch: 12 },
-      { wch: 12 },
-      { wch: 24 },
-      { wch: 28 },
-      { wch: 20 },
-      { wch: 28 },
-      { wch: 12 },
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Kiem_Ke_DCDN');
-
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, '0');
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yy = String(now.getFullYear()).slice(-2);
-    XLSX.writeFile(workbook, `Kiem_Ke_DCDN_${dd}-${mm}-${yy}.xlsx`);
-
-    showToast(`Đã xuất ${exportData.length} dòng DCĐN ra file Excel thành công!`, 'success');
-  };
-
-  const handleExportExcel = () => {
-    if (inventoryItems.length === 0) {
+  const exportInventoryExcel = async (items: InventoryItem[] | DCDNItem[], module: 'inventory' | 'dcdn') => {
+    if (items.length === 0) {
       showToast('Không có dữ liệu để xuất Excel', 'info');
       return;
     }
 
-    const exportData = inventoryItems.map((item, index) => ({
+    const isDCDN = module === 'dcdn';
+    const exportData = items.map((item, index) => ({
       Stt: index + 1,
-      'Mã vật tư': item.code || '',
-      'Tên vật tư': item.name || '',
+      [isDCDN ? 'Mã DCĐN' : 'Mã vật tư']: item.code || '',
+      [isDCDN ? 'Tên dụng cụ đo nghiệm / đồ nghề' : 'Tên vật tư']: item.name || '',
       Kho: item.warehouse || '',
       ĐVT: item.unit || '',
-      'SL sổ sách': item.bookQty ?? 0,
-      'SL kiểm kê': item.actualQty !== null && item.actualQty !== undefined ? item.actualQty : '',
+      [isDCDN ? 'SL tồn' : 'SL sổ sách']: item.bookQty ?? 0,
+      [isDCDN ? 'SL kiểm' : 'SL kiểm kê']: item.actualQty ?? null,
       'Vị trí': item.location || '',
       'Ghi chú': item.notes || '',
       'Đề xuất xử lý': item.proposal || '',
@@ -1052,31 +1005,18 @@ export default function App() {
       'Tìm hàng': item.notFound ? 'Có' : '',
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    worksheet['!cols'] = [
-      { wch: 6 },
-      { wch: 24 },
-      { wch: 42 },
-      { wch: 14 },
-      { wch: 10 },
-      { wch: 14 },
-      { wch: 14 },
-      { wch: 24 },
-      { wch: 28 },
-      { wch: 18 },
-      { wch: 28 },
-      { wch: 12 },
-    ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Kiem_Ke_VTTB');
-
     const now = new Date();
     const dd = String(now.getDate()).padStart(2, '0');
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const yy = String(now.getFullYear()).slice(-2);
-    XLSX.writeFile(workbook, `Kiem_Ke_VTTB_${dd}-${mm}-${yy}.xlsx`);
-
-    showToast(`Đã xuất ${exportData.length} dòng ra file Excel thành công!`, 'success');
+    const sheetName = isDCDN ? 'Kiem_Ke_DCDN' : 'Kiem_Ke_VTTB';
+    try {
+      await downloadExcelRecords(`${sheetName}_${dd}-${mm}-${yy}.xlsx`, sheetName, exportData);
+      showToast(`Đã xuất ${exportData.length} dòng ra file Excel thành công!`, 'success');
+    } catch (error) {
+      console.error('Lỗi khi xuất Excel:', error);
+      showToast('Lỗi khi xuất file Excel', 'error');
+    }
   };
 
   if (isAuthChecking) {
@@ -1178,7 +1118,7 @@ export default function App() {
                 setImportModuleType('inventory');
                 setIsImportOpen(true);
               }}
-              onExportExcel={handleExportExcel}
+              onExportExcel={(items) => exportInventoryExcel(items, 'inventory')}
               userPermissions={currentUserPermissions}
             />
           )}
@@ -1196,7 +1136,7 @@ export default function App() {
                 setImportModuleType('dcdn');
                 setIsImportOpen(true);
               }}
-              onExportExcel={handleExportDCDNExcel}
+              onExportExcel={(items) => exportInventoryExcel(items, 'dcdn')}
               userPermissions={currentUserPermissions}
             />
           )}
@@ -1208,6 +1148,7 @@ export default function App() {
               canUseExcel={currentUserPermissions.canExcelRecovered}
               editingCollaborators={activeEditors}
               onEditingRecordChange={setRecoveredEditing}
+              onReauthenticate={handleLogout}
               onShowToast={showToast}
             />
           )}

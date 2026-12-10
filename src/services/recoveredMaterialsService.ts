@@ -28,6 +28,15 @@ export interface RecoveredMaterialList {
   storage: 'supabase' | 'local';
 }
 
+export class RecoveredMaterialsAccessError extends Error {
+  constructor(public readonly reason: 'session' | 'permission') {
+    super(reason === 'session'
+      ? 'Phiên Supabase đã hết hạn hoặc chưa được khôi phục.'
+      : 'Tài khoản đã đăng nhập nhưng Supabase chưa cấp quyền đọc bảng Vật tư thu hồi.');
+    this.name = 'RecoveredMaterialsAccessError';
+  }
+}
+
 const table = 'vat_tu_thu_hoi';
 const localStore = 'materials';
 const pageSize = 500;
@@ -125,13 +134,19 @@ async function fetchLocalMaterials(): Promise<RecoveredMaterialList> {
 }
 
 export async function fetchRecoveredMaterials(): Promise<RecoveredMaterialList> {
-  if (!supabase) return fetchLocalMaterials();
+  const client = supabase;
+  if (!client) return fetchLocalMaterials();
+
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (sessionError || !session) throw new RecoveredMaterialsAccessError('session');
 
   const items: StoredRecoveredMaterial[] = [];
   for (let lastId = 0; ; ) {
-    const { data, error } = await supabase.from(table).select('*').gt('stt', lastId).order('stt').limit(pageSize);
+    const { data, error, status } = await client.from(table).select('*').gt('stt', lastId).order('stt').limit(pageSize);
     if (error) {
       if (lastId === 0 && ['42P01', 'PGRST205'].includes(error.code)) return fetchLocalMaterials();
+      if (status === 401) throw new RecoveredMaterialsAccessError('session');
+      if (status === 403 || error.code === '42501') throw new RecoveredMaterialsAccessError('permission');
       throw new Error(error.message);
     }
     if (data.length === 0) return { items, storage: 'supabase' };

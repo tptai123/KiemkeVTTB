@@ -7,12 +7,15 @@ import { MaterialChecklist, MaterialFilterTrigger, MaterialPopover, MaterialSear
 import {
   createRecoveredMaterialsWorkbook,
   recoveredMaterialHeaders,
+  recoveredMaterialsExcelRows,
   type RecoveredMaterial,
 } from '../services/recoveredMaterialsExcel';
+import { downloadFormattedExcel } from '../services/excelExport';
 import {
   changeRecoveredMaterial,
   fetchRecoveredMaterials,
   insertRecoveredMaterials,
+  RecoveredMaterialsAccessError,
   storeRecoveredMaterialPhoto,
   type RecoveredMaterialList,
   type StoredRecoveredMaterial,
@@ -31,6 +34,7 @@ interface RecoveredMaterialsModuleProps {
   canUseExcel: boolean;
   editingCollaborators: CollaboratorPresence[];
   onEditingRecordChange: (item: EditingRecord | null) => void;
+  onReauthenticate: () => void;
   onShowToast: (message: string, type: 'success' | 'error' | 'info') => void;
 }
 
@@ -49,9 +53,9 @@ function MaterialThumbnail({ item, onClick, className }: { item: RecoveredMateri
   ) : null;
 }
 
-export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingCollaborators, onEditingRecordChange, onShowToast }: RecoveredMaterialsModuleProps) {
+export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingCollaborators, onEditingRecordChange, onReauthenticate, onShowToast }: RecoveredMaterialsModuleProps) {
   const [list, setList] = useState<RecoveredMaterialList | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [dialogKind, setDialogKind] = useState<'add' | 'import' | null>(null);
   const [editing, setEditing] = useState<StoredRecoveredMaterial | null>(null);
@@ -84,14 +88,14 @@ export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingC
 
   const reload = useCallback(async () => {
     const id = ++requestId.current;
-    setLoadError('');
+    setLoadError(null);
     setIsLoading(true);
     try {
       const result = await fetchRecoveredMaterials();
       if (id === requestId.current) setList(result);
       return true;
     } catch (error) {
-      if (id === requestId.current) setLoadError(error instanceof Error ? error.message : 'Vui lòng thử lại.');
+      if (id === requestId.current) setLoadError(error instanceof Error ? error : new Error('Vui lòng thử lại.'));
       return false;
     } finally {
       if (id === requestId.current) setIsLoading(false);
@@ -182,14 +186,15 @@ export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingC
       }
     },
   } : {};
-  const exportDisabled = !items.length || isLoading || Boolean(loadError);
-  const exportExcel = () => {
+  const exportDisabled = !filtered.length || isLoading || Boolean(loadError);
+  const exportExcel = async () => {
+    const exportItems = filtered.map(({ item }) => item);
     try {
-      writeFile(createRecoveredMaterialsWorkbook(items), 'Vat_tu_thu_hoi.xlsx');
-      const localImages = items.filter((item) => item.image.startsWith('data:')).length;
+      await downloadFormattedExcel('Vat_tu_thu_hoi.xlsx', 'Vật tư thu hồi', recoveredMaterialHeaders, recoveredMaterialsExcelRows(exportItems), true);
+      const localImages = exportItems.filter((item) => item.image.startsWith('data:')).length;
       onShowToast(localImages
-        ? `Đã xuất ${items.length} dòng. ${localImages} ảnh lưu trên trình duyệt không có liên kết Excel.`
-        : `Đã xuất ${items.length} dòng vật tư thu hồi.`, 'success');
+        ? `Đã xuất ${exportItems.length} dòng. ${localImages} ảnh lưu trên trình duyệt không có liên kết Excel.`
+        : `Đã xuất ${exportItems.length} dòng vật tư thu hồi.`, 'success');
     } catch {
       onShowToast('Không thể tải tệp Excel.', 'error');
     }
@@ -262,7 +267,16 @@ export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingC
             onShowToast(`Đã nhập ${count} dòng vật tư thu hồi.${duplicates}`, count ? 'success' : 'info');
           }} />
       )}
-      {loadError && <p role="alert" className="px-2 text-sm text-red-700">Không thể tải dữ liệu vật tư thu hồi. {loadError}</p>}
+      {loadError && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p role="alert">Không thể tải dữ liệu vật tư thu hồi. {loadError.message}</p>
+          {loadError instanceof RecoveredMaterialsAccessError && loadError.reason === 'session' && (
+            <button type="button" className="rounded-md bg-white px-2 py-1 font-semibold text-red-800 underline hover:bg-red-100" onClick={onReauthenticate}>
+              Đăng nhập lại
+            </button>
+          )}
+        </div>
+      )}
       {hasFilters && (
         <div className="flex items-center justify-between gap-2 px-2 text-xs text-slate-600">
           <p role="status" className="min-w-0 wrap-anywhere">

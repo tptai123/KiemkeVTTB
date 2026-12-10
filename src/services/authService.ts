@@ -1,8 +1,22 @@
 import { supabase } from '../lib/supabase';
+import type { User } from '@supabase/supabase-js';
 import { UserInfo } from '../types';
 import { mapRowToUserInfo, UserRow } from './userService';
 
 export const LOCAL_AUTH_KEY = 'kiem_ke_vttb_auth_user';
+
+function fallbackUserFromAuth(user: User, email = user.email?.toLowerCase() || ''): UserInfo {
+  return {
+    id: user.id,
+    authId: user.id,
+    name: user.user_metadata?.ho_va_ten || user.user_metadata?.name || email.split('@')[0],
+    email,
+    role: user.user_metadata?.vai_tro || 'Chuyên viên Kiểm kê',
+    department: user.user_metadata?.phong_ban || 'Bộ phận Kiểm kê',
+    avatar: user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(email)}&background=0284c7&color=fff`,
+    status: 'Hoạt động',
+  };
+}
 
 /**
  * Đăng nhập: Đối chiếu nghiêm ngặt với hệ thống Supabase Auth.
@@ -57,21 +71,7 @@ export async function signIn(email: string, password: string): Promise<UserInfo>
   }
 
   // 3. Nếu tài khoản tồn tại trong auth.users nhưng chưa có trong public.users
-  const fallbackUser: UserInfo = {
-    id: data.user.id,
-    authId: data.user.id,
-    name:
-      data.user.user_metadata?.ho_va_ten ||
-      data.user.user_metadata?.name ||
-      cleanEmail.split('@')[0],
-    email: cleanEmail,
-    role: data.user.user_metadata?.vai_tro || 'Chuyên viên Kiểm kê',
-    department: data.user.user_metadata?.phong_ban || 'Bộ phận Kiểm kê',
-    avatar:
-      data.user.user_metadata?.avatar_url ||
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanEmail)}&background=0284c7&color=fff`,
-    status: 'Hoạt động',
-  };
+  const fallbackUser = fallbackUserFromAuth(data.user, cleanEmail);
   localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(fallbackUser));
   return fallbackUser;
 }
@@ -88,35 +88,37 @@ export async function signOut(): Promise<void> {
 }
 
 export async function getSavedSessionUser(): Promise<UserInfo | null> {
-  // 1. Kiểm tra session từ Supabase nếu có
   if (supabase) {
     try {
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user) {
-        const email = data.session.user.email?.toLowerCase();
-        const { data: profile } = await supabase
-          .from('users')
-          .select('*')
-          .or(`auth_id.eq.${data.session.user.id},email.eq.${email}`)
-          .maybeSingle();
-
-        if (profile) {
-          if (profile.trang_thai === 'Tạm khóa') {
-            await supabase.auth.signOut();
-            localStorage.removeItem(LOCAL_AUTH_KEY);
-            return null;
-          }
-          const user = mapRowToUserInfo(profile as UserRow);
-          localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(user));
-          return user;
-        }
+      const { data, error } = await supabase.auth.getSession();
+      const authUser = data.session?.user;
+      if (error || !authUser) {
+        localStorage.removeItem(LOCAL_AUTH_KEY);
+        return null;
       }
+
+      const email = authUser.email?.toLowerCase();
+      const query = supabase.from('users').select('*');
+      const { data: profile } = await (email
+        ? query.or(`auth_id.eq.${authUser.id},email.eq.${email}`)
+        : query.eq('auth_id', authUser.id)).maybeSingle();
+
+      if (profile?.trang_thai === 'Tạm khóa') {
+        await signOut();
+        return null;
+      }
+
+      const user = profile ? mapRowToUserInfo(profile as UserRow) : fallbackUserFromAuth(authUser);
+      localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(user));
+      return user;
     } catch (e) {
       console.warn('Check Supabase session error:', e);
+      localStorage.removeItem(LOCAL_AUTH_KEY);
+      return null;
     }
   }
 
-  // 2. Kiểm tra LocalStorage
+  // Chế độ không cấu hình Supabase mới dùng hồ sơ lưu cục bộ.
   const saved = localStorage.getItem(LOCAL_AUTH_KEY);
   if (saved) {
     try {

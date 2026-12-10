@@ -23,7 +23,7 @@ interface InventoryModuleProps {
   statFilter: 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed';
   onStatFilterChange?: (filter: 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed') => void;
   onOpenImport: () => void;
-  onExportExcel: () => void;
+  onExportExcel: (items: InventoryItem[]) => void;
   userPermissions?: RolePermissions;
 }
 
@@ -630,7 +630,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
                     type="button"
                     onClick={() => {
                       setIsMobileActionMenuOpen(false);
-                      onExportExcel();
+                      onExportExcel(filteredItems);
                     }}
                     className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                   >
@@ -912,7 +912,7 @@ export const InventoryModule: React.FC<InventoryModuleProps> = ({
 
               <button
                 type="button"
-                onClick={onExportExcel}
+                onClick={() => onExportExcel(filteredItems)}
                 className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-xl transition-colors text-[14px] flex items-center justify-center gap-1.5 shadow-2xs shrink-0 whitespace-nowrap"
                 title="Xuất danh sách ra file Excel"
               >

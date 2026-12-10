@@ -95,12 +95,15 @@ export function readRecoveredMaterialsExcel(buffer: ArrayBuffer): RecoveredMater
   return materials;
 }
 
-export function createRecoveredMaterialsWorkbook(materials: RecoveredMaterial[]) {
-  const rows = materials.map((item, index) => [
+export function recoveredMaterialsExcelRows(materials: RecoveredMaterial[]) {
+  return materials.map((item, index) => [
     index + 1, item.image.startsWith('data:') ? '' : item.image, item.code, item.name, item.unit, item.quantity,
     item.weightKg, item.location, item.notes,
   ]);
-  const sheet = XLSX.utils.aoa_to_sheet([recoveredMaterialHeaders, ...rows]);
+}
+
+export function createRecoveredMaterialsWorkbook(materials: RecoveredMaterial[]) {
+  const sheet = XLSX.utils.aoa_to_sheet([recoveredMaterialHeaders, ...recoveredMaterialsExcelRows(materials)]);
   sheet['!cols'] = columns.map(([, wch]) => ({ wch }));
   sheet['!autofilter'] = { ref: sheet['!ref']! };
   const workbook = XLSX.utils.book_new();

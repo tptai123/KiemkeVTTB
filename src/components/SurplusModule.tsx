@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import * as XLSX from 'xlsx';
+import { downloadExcelRecords } from '../services/excelExport';
 import {
   Search,
   Filter,
@@ -279,7 +279,7 @@ export const SurplusModule: React.FC<SurplusModuleProps> = ({
       : 0;
 
   // Xuất file Excel
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (filteredItems.length === 0) {
       onShowToast('Không có dữ liệu hàng dư để xuất Excel', 'info');
       return;
@@ -297,11 +297,8 @@ export const SurplusModule: React.FC<SurplusModuleProps> = ({
         'Ghi chú': item.notes || item.reason || '—',
       }));
 
-      const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Hang_Du');
       const fileName = `Danh_sach_hang_du_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      XLSX.writeFile(workbook, fileName);
+      await downloadExcelRecords(fileName, 'Hang_Du', dataToExport);
       onShowToast(`Đã xuất thành công ${filteredItems.length} hàng dư ra file Excel!`, 'success');
     } catch (err) {
       console.error('Export Excel error:', err);
