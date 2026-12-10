@@ -190,7 +190,7 @@ export function RecoveredMaterialsModule({ ref, canManage, canUseExcel, editingC
   const exportExcel = async () => {
     const exportItems = filtered.map(({ item }) => item);
     try {
-      await downloadFormattedExcel('Vat_tu_thu_hoi.xlsx', 'Vật tư thu hồi', recoveredMaterialHeaders, recoveredMaterialsExcelRows(exportItems), true);
+      await downloadFormattedExcel('Vat_tu_thu_hoi.xlsx', 'Vật tư thu hồi', recoveredMaterialHeaders, recoveredMaterialsExcelRows(exportItems));
       const localImages = exportItems.filter((item) => item.image.startsWith('data:')).length;
       onShowToast(localImages
         ? `Đã xuất ${exportItems.length} dòng. ${localImages} ảnh lưu trên trình duyệt không có liên kết Excel.`
