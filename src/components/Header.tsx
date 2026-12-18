@@ -1,13 +1,14 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { Menu, ChevronDown, LogOut, User, Building, Mail, Shield, RefreshCw, Users } from 'lucide-react';
-import { AppModule, UserInfo, CollaboratorPresence } from '../types';
+import { AppModule, MappingItem, UserInfo, CollaboratorPresence } from '../types';
 
 interface HeaderProps {
   activeModule: AppModule;
   setIsMobileOpen: (open: boolean) => void;
   setIsCollapsed: (collapsed: boolean | ((prev: boolean) => boolean)) => void;
   inventoryItems?: { bookQty: number; actualQty: number | null; notFound?: boolean; proposal?: string }[];
-  onStatClick?: (filter: 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed') => void;
+  mappingItems?: MappingItem[];
+  onStatClick?: (filter: 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed' | 'processed' | 'duplicate' | 'waiting') => void;
   activeStatFilter?: string;
   currentUser?: UserInfo | null;
   onLogout?: () => void;
@@ -19,6 +20,7 @@ interface HeaderProps {
 function getModuleTitle(module?: string) {
   switch (module) {
     case 'inventory': return 'Kiểm kê VTTB';
+    case 'mapping': return 'Mapping VTTB';
     case 'dcdn': return 'Kiểm kê DCĐN';
     case 'recovered': return 'Vật tư thu hồi';
     case 'surplus': return 'Hàng dư';
@@ -33,6 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   setIsMobileOpen,
   setIsCollapsed,
   inventoryItems = [],
+  mappingItems = [],
   onStatClick,
   activeStatFilter = 'all',
   currentUser,
@@ -79,6 +82,21 @@ export const Header: React.FC<HeaderProps> = ({
     return { total: inventoryItems.length, audited, pending, discrepancy, needed };
   }, [inventoryItems]);
   const { total, audited, pending, discrepancy, needed } = stats;
+  const mappingStats = useMemo(() => {
+    const codes = new Map<string, number>();
+    mappingItems.forEach((item) => [item.evnOriginalCode, item.evnNewCode].forEach((code) => {
+      const key = code.trim().toLowerCase();
+      if (key) codes.set(key, (codes.get(key) || 0) + 1);
+    }));
+    const duplicateCodes = new Set([...codes].filter(([, count]) => count > 1).map(([code]) => code));
+    const duplicate = mappingItems.filter((item) => [item.evnOriginalCode, item.evnNewCode].some((code) => duplicateCodes.has(code.trim().toLowerCase()))).length;
+    const hasOriginal = (item: MappingItem) => Boolean(item.evnOriginalCode.trim() && item.evnOriginalName.trim() && item.evnUnit.trim());
+    const hasNew = (item: MappingItem) => Boolean(item.evnNewCode.trim() && item.evnNewName.trim() && item.newUnit.trim());
+    const processed = mappingItems.filter((item) => hasOriginal(item) !== hasNew(item)).length;
+    const pending = mappingItems.filter((item) => hasOriginal(item) && hasNew(item)).length;
+    const waiting = mappingItems.filter((item) => item.waitingToCreate).length;
+    return { total: mappingItems.length, processed, pending, duplicate, waiting };
+  }, [mappingItems]);
 
   const displayName = currentUser?.name || 'Người dùng';
   const displayRole = currentUser?.role || 'Chuyên viên Kiểm kê';
@@ -116,7 +134,17 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Center: Compact Stat Cards centered in Navbar (Desktop) */}
-      {(activeModule === 'inventory' || activeModule === 'dcdn') && onStatClick && (
+      {activeModule === 'mapping' && onStatClick ? (
+        <div className="hidden lg:flex flex-1 items-center justify-center gap-2 min-w-0">
+          {[
+            ['all', 'Tổng', mappingStats.total, 'bg-blue-600 text-white border-blue-600', 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'],
+            ['processed', 'Đã xử lý', mappingStats.processed, 'bg-emerald-600 text-white border-emerald-600', 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'],
+            ['pending', 'Chờ xử lý', mappingStats.pending, 'bg-slate-700 text-white border-slate-700', 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'],
+            ['duplicate', 'Mã EVN Trùng', mappingStats.duplicate, 'bg-amber-600 text-white border-amber-600', 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100'],
+            ['waiting', 'Chờ tạo', mappingStats.waiting, 'bg-violet-600 text-white border-violet-600', 'bg-violet-50 text-violet-900 border-violet-200 hover:bg-violet-100'],
+          ].map(([filter, label, count, activeClass, idleClass]) => <button key={filter} onClick={() => onStatClick(filter as 'all' | 'processed' | 'pending' | 'duplicate' | 'waiting')} className={`flex items-center justify-center px-3.5 py-1.5 rounded-xl font-semibold border transition-all min-w-[125px] text-[14px] cursor-pointer ${activeStatFilter === filter ? activeClass : idleClass}`}><span>{label}: {count}</span></button>)}
+        </div>
+      ) : (activeModule === 'inventory' || activeModule === 'dcdn') && onStatClick && (
         <div className="hidden lg:flex flex-1 items-center justify-center gap-2 min-w-0">
           <button
             onClick={() => onStatClick('all')}

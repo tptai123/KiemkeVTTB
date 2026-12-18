@@ -58,6 +58,9 @@ VALUES
       "canViewSurplus": true,
       "canAddSurplus": true,
       "canManageSurplus": true,
+      "canViewMapping": true,
+      "canManageMapping": true,
+      "canExcelMapping": true,
       "canManageUsers": true,
       "canManagePermissions": true
     }'::jsonb
@@ -76,6 +79,9 @@ VALUES
       "canViewSurplus": true,
       "canAddSurplus": true,
       "canManageSurplus": true,
+      "canViewMapping": true,
+      "canManageMapping": true,
+      "canExcelMapping": true,
       "canManageUsers": false,
       "canManagePermissions": false
     }'::jsonb
@@ -94,6 +100,9 @@ VALUES
       "canViewSurplus": true,
       "canAddSurplus": true,
       "canManageSurplus": false,
+      "canViewMapping": true,
+      "canManageMapping": false,
+      "canExcelMapping": false,
       "canManageUsers": false,
       "canManagePermissions": false
     }'::jsonb

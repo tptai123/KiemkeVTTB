@@ -55,13 +55,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
     try {
       const user = await signIn(email, password);
+      setPassword('');
       onLoginSuccess(user);
     } catch (err: unknown) {
-      console.warn('Login attempt failed:', err);
+      // Không ghi lỗi đăng nhập ra console để tránh làm lộ dữ liệu nhạy cảm
+      // qua công cụ developer hoặc hệ thống thu thập log của trình duyệt.
       const msg =
         err && typeof err === 'object' && 'message' in err && (err as { message: unknown }).message
           ? String((err as { message: unknown }).message)
           : 'Tài khoản hoặc mật khẩu không đúng';
+      setPassword('');
       onShowToast(msg, 'error');
     } finally {
       setIsLoading(false);
@@ -142,6 +145,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
+                autoComplete="current-password"
+                spellCheck={false}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (passwordError) setPasswordError(null);

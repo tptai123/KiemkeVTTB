@@ -25,6 +25,16 @@ DECLARE
   enc_pw text;
   clean_email text;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.users
+    WHERE auth_id = auth.uid()
+      AND vai_tro = 'Quản trị viên'
+      AND trang_thai = 'Hoạt động'
+  ) THEN
+    RAISE EXCEPTION 'Bạn không có quyền quản trị tài khoản';
+  END IF;
+
   clean_email := lower(trim(new_email));
 
   -- Kiểm tra định dạng email và mật khẩu
@@ -151,6 +161,16 @@ DECLARE
   enc_pw text;
   clean_email text;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.users
+    WHERE auth_id = auth.uid()
+      AND vai_tro = 'Quản trị viên'
+      AND trang_thai = 'Hoạt động'
+  ) THEN
+    RAISE EXCEPTION 'Bạn không có quyền quản trị tài khoản';
+  END IF;
+
   clean_email := lower(trim(target_email));
 
   IF length(new_password) < 6 THEN

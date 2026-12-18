@@ -17,6 +17,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: true,
+    canViewMapping: true,
+    canManageMapping: true,
+    canExcelMapping: true,
     canManageUsers: true,
     canManagePermissions: true,
   },
@@ -35,6 +38,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: true,
+    canViewMapping: true,
+    canManageMapping: true,
+    canExcelMapping: true,
     canManageUsers: false,
     canManagePermissions: false,
   },
@@ -53,6 +59,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<AppRole, RolePermissions> = {
     canViewSurplus: true,
     canAddSurplus: true,
     canManageSurplus: false,
+    canViewMapping: true,
+    canManageMapping: false,
+    canExcelMapping: false,
     canManageUsers: false,
     canManagePermissions: false,
   },
@@ -155,6 +164,26 @@ export const PERMISSION_FEATURES: PermissionFeatureDef[] = [
     module: 'Hàng dư',
     name: 'Sửa & Xóa hàng dư',
     description: 'Chỉnh sửa quy cách, số lượng hoặc xóa bản ghi hàng dư',
+  },
+
+  // Mapping VTTB
+  {
+    key: 'canViewMapping',
+    module: 'Mapping VTTB',
+    name: 'Xem danh sách Mapping VTTB',
+    description: 'Truy cập module và tra cứu dữ liệu mapping vật tư',
+  },
+  {
+    key: 'canManageMapping',
+    module: 'Mapping VTTB',
+    name: 'Cập nhật trạng thái Chờ tạo',
+    description: 'Đánh dấu hoặc bỏ đánh dấu vật tư đang chờ tạo',
+  },
+  {
+    key: 'canExcelMapping',
+    module: 'Mapping VTTB',
+    name: 'Nhập & Xuất file Excel',
+    description: 'Import dữ liệu mapping và xuất danh sách ra Excel',
   },
 
   // Hệ thống

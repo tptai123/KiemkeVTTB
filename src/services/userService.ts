@@ -124,7 +124,8 @@ export async function createAuthUserAndProfile(
   if (!client) throw new Error('Supabase client chưa được cấu hình');
 
   const cleanEmail = (user.email || '').trim().toLowerCase();
-  const cleanPassword = (password || '').trim();
+  // Không trim mật khẩu: khoảng trắng đầu/cuối có thể là một phần hợp lệ của mật khẩu.
+  const cleanPassword = password || '';
 
   if (!cleanEmail) {
     throw new Error('Vui lòng nhập email đăng nhập');
@@ -232,7 +233,7 @@ export async function adminUpdateUserPassword(
   if (!client) throw new Error('Supabase client chưa được cấu hình');
 
   const cleanEmail = email.trim().toLowerCase();
-  const cleanPassword = newPassword.trim();
+  const cleanPassword = newPassword;
 
   if (!cleanPassword || cleanPassword.length < 6) {
     throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự');

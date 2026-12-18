@@ -36,7 +36,6 @@ export async function signIn(email: string, password: string): Promise<UserInfo>
   });
 
   if (error) {
-    console.error('Supabase signInWithPassword error:', error);
     const errText = (error.message || '').toLowerCase();
 
     if (errText.includes('email not confirmed') || errText.includes('not confirmed')) {

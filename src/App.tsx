@@ -4,6 +4,7 @@ import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { InventoryModule } from './components/InventoryModule';
 import { DCDNModule } from './components/DCDNModule';
+import { MappingModule } from './components/MappingModule';
 import { RecoveredMaterialsModule, type RecoveredMaterialsControls } from './components/RecoveredMaterialsModule';
 import { SurplusModule } from './components/SurplusModule';
 import { UsersModule } from './components/UsersModule';
@@ -12,6 +13,7 @@ import { InventoryModal } from './components/InventoryModal';
 import { DCDNModal } from './components/DCDNModal';
 import { SurplusModal } from './components/SurplusModal';
 import { ImportModal } from './components/ImportModal';
+import { MappingImportModal } from './components/MappingImportModal';
 import { DetailModal } from './components/DetailModal';
 import { Toast, ToastMessage } from './components/Toast';
 import { LoginScreen } from './components/LoginScreen';
@@ -31,6 +33,7 @@ import {
   DCDNItem,
   SurplusItem,
   UserInfo,
+  MappingItem,
 } from './types';
 import { getCollaboratorId, getRecordEditors, groupCollaborators, useCollaboratorPresence, type EditingRecord } from './services/collaboratorPresence';
 import { ConcurrencyConflictError } from './services/errors';
@@ -68,6 +71,7 @@ import {
   SurplusRow,
 } from './services/surplusService';
 import { supabase } from './lib/supabase';
+import { bulkCreateMappingItems, fetchMappingItems, updateMappingItem } from './services/mappingService';
 
 export default function App() {
   const [activeModule, setActiveModule] = useState<AppModule>('inventory');
@@ -158,10 +162,32 @@ export default function App() {
   const [isLoadingDCDN, setIsLoadingDCDN] = useState(isSupabaseConfigured);
 
   const [surplusItems, setSurplusItems] = useState<SurplusItem[]>(INITIAL_SURPLUS_ITEMS);
+  const [mappingItems, setMappingItems] = useState<MappingItem[]>(isSupabaseConfigured ? [] : []);
+  const [isMappingConnected, setIsMappingConnected] = useState(false);
+  const [mappingStatFilter, setMappingStatFilter] = useState<'all' | 'processed' | 'pending' | 'duplicate' | 'waiting'>('all');
 
   // Stat filter state for navbar
   const [statFilter, setStatFilter] = useState<'all' | 'audited' | 'pending' | 'discrepancy' | 'needed'>('all');
   const [dcdnStatFilter, setDcdnStatFilter] = useState<'all' | 'audited' | 'pending' | 'discrepancy' | 'needed'>('all');
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let mounted = true;
+    fetchMappingItems()
+      .then((data) => {
+        if (mounted) {
+          setMappingItems(data);
+          setIsMappingConnected(true);
+        }
+      })
+      .catch((err) => {
+        if (mounted) {
+          setIsMappingConnected(false);
+          console.warn('Chưa kết nối bảng mapping_vttb:', err);
+        }
+      });
+    return () => { mounted = false; };
+  }, []);
 
   // Modal states
   const [isInvModalOpen, setIsInvModalOpen] = useState(false);
@@ -176,6 +202,7 @@ export default function App() {
   const [recoveredEditing, setRecoveredEditing] = useState<EditingRecord | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isMappingImportOpen, setIsMappingImportOpen] = useState(false);
   const [importModuleType, setImportModuleType] = useState<'inventory' | 'dcdn' | 'surplus'>('inventory');
 
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -490,6 +517,7 @@ export default function App() {
         fetchSurplusItemsFromSupabase(),
         recoveredMaterials.current?.reload(),
       ]);
+      const mappingResult = await fetchMappingItems().catch(() => null);
 
       if (results[0].status === 'fulfilled') {
         setInventoryItems(results[0].value);
@@ -508,6 +536,10 @@ export default function App() {
       if (results[4].status === 'fulfilled') {
         setSurplusItems(results[4].value);
         setIsSurplusConnected(true);
+      }
+      if (mappingResult) {
+        setMappingItems(mappingResult);
+        setIsMappingConnected(true);
       }
 
       if (results.some((result) => result.status === 'rejected') || (results[5].status === 'fulfilled' && results[5].value === false)) {
@@ -973,6 +1005,57 @@ export default function App() {
     }
   };
 
+  const handleImportMappingItems = async (itemsToImport: Partial<MappingItem>[]) => {
+    if (!itemsToImport.length) return;
+    if (isMappingConnected) {
+      await bulkCreateMappingItems(itemsToImport);
+      setMappingItems(await fetchMappingItems());
+    } else {
+      const now = Date.now();
+      const localItems: MappingItem[] = itemsToImport.map((item, index) => ({
+        id: `mapping-${now}-${index}`,
+        erpCode: item.erpCode || '', erpName: item.erpName || '', erpUnit: item.erpUnit || '',
+        evnOriginalCode: item.evnOriginalCode || '', evnOriginalName: item.evnOriginalName || '', evnUnit: item.evnUnit || '',
+        evnNewCode: item.evnNewCode || '', evnNewName: item.evnNewName || '', newUnit: item.newUnit || '',
+        warehouse: item.warehouse || '', location: item.location || '', quantity: item.quantity ?? 0, unitPrice: item.unitPrice ?? 0,
+        waitingToCreate: Boolean(item.waitingToCreate),
+      }));
+      setMappingItems((prev) => [...localItems, ...prev]);
+    }
+    showToast(`Đã import thành công ${itemsToImport.length} bản ghi Mapping VTTB`, 'success');
+  };
+
+  const handleToggleMappingWaiting = async (item: MappingItem, waitingToCreate: boolean) => {
+    if (isMappingConnected) {
+      try {
+        const updated = await updateMappingItem(item.id, { waitingToCreate });
+        setMappingItems((prev) => prev.map((entry) => entry.id === item.id ? updated : entry));
+      } catch (error) {
+        console.error('Lỗi cập nhật trạng thái chờ tạo:', error);
+        showToast('Không thể cập nhật trạng thái Chờ tạo lên Supabase', 'error');
+      }
+      return;
+    }
+    setMappingItems((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, waitingToCreate } : entry));
+  };
+
+  const handleUpdateMappingItem = async (item: MappingItem, updates: Partial<MappingItem>): Promise<MappingItem> => {
+    if (isMappingConnected) {
+      try {
+        const updated = await updateMappingItem(item.id, updates);
+        setMappingItems((prev) => prev.map((entry) => entry.id === item.id ? updated : entry));
+        return updated;
+      } catch (error) {
+        console.error('Lỗi cập nhật thông tin Mapping:', error);
+        showToast('Không thể cập nhật thông tin Mapping lên Supabase', 'error');
+        throw error;
+      }
+    }
+    const updated = { ...item, ...updates };
+    setMappingItems((prev) => prev.map((entry) => entry.id === item.id ? updated : entry));
+    return updated;
+  };
+
   const handleImportSuccess = (count: number) => {
     const modLabel =
       importModuleType === 'inventory'
@@ -1019,6 +1102,22 @@ export default function App() {
     }
   };
 
+  const exportMappingExcel = async (items: MappingItem[]) => {
+    if (!items.length) {
+      showToast('Không có dữ liệu để xuất Excel', 'info');
+      return;
+    }
+    const exportData = items.map((item, index) => ({
+      Stt: index + 1, 'Mã ERP': item.erpCode, 'Tên ERP': item.erpName, 'ĐVT ERP': item.erpUnit,
+      'Mã EVN gốc': item.evnOriginalCode, 'Tên EVN gốc': item.evnOriginalName, 'ĐVT EVN': item.evnUnit,
+      'Mã EVN mới': item.evnNewCode, 'Tên EVN mới': item.evnNewName, 'ĐVT mới': item.newUnit,
+      Kho: item.warehouse, 'Vị trí': item.location, 'Số lượng': item.quantity, 'Đơn giá': item.unitPrice, 'Chờ tạo': item.waitingToCreate ? 'Có' : '',
+    }));
+    const date = new Date().toISOString().slice(0, 10).split('-').reverse().join('-');
+    await downloadExcelRecords(`Mapping_VTTB_${date}.xlsx`, 'Mapping_VTTB', exportData);
+    showToast(`Đã xuất ${items.length} dòng ra Excel thành công!`, 'success');
+  };
+
   if (isAuthChecking) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
@@ -1045,7 +1144,7 @@ export default function App() {
     );
   }
 
-  const hasScrollableTable = activeModule === 'inventory' || activeModule === 'dcdn' || activeModule === 'recovered';
+  const hasScrollableTable = activeModule === 'inventory' || activeModule === 'mapping' || activeModule === 'dcdn' || activeModule === 'recovered';
 
   return (
     <div
@@ -1075,11 +1174,13 @@ export default function App() {
           setIsMobileOpen={setIsMobileOpen}
           setIsCollapsed={setIsCollapsed}
           inventoryItems={activeModule === 'dcdn' ? dcdnItems : inventoryItems}
+          mappingItems={mappingItems}
           onStatClick={(filter) => {
-            if (activeModule === 'dcdn') setDcdnStatFilter(filter);
-            else setStatFilter(filter);
+            if (activeModule === 'dcdn') setDcdnStatFilter(filter as 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed');
+            else if (activeModule === 'mapping') setMappingStatFilter(filter as 'all' | 'processed' | 'pending' | 'duplicate' | 'waiting');
+            else setStatFilter(filter as 'all' | 'audited' | 'pending' | 'discrepancy' | 'needed');
           }}
-          activeStatFilter={activeModule === 'dcdn' ? dcdnStatFilter : statFilter}
+          activeStatFilter={activeModule === 'dcdn' ? dcdnStatFilter : activeModule === 'mapping' ? mappingStatFilter : statFilter}
           currentUser={currentUser}
           onLogout={handleLogout}
           onSync={handleSyncAllData}
@@ -1120,6 +1221,21 @@ export default function App() {
               }}
               onExportExcel={(items) => exportInventoryExcel(items, 'inventory')}
               userPermissions={currentUserPermissions}
+            />
+          )}
+
+          {activeModule === 'mapping' && currentUserPermissions.canViewMapping && (
+            <MappingModule
+              items={mappingItems}
+              statFilter={mappingStatFilter}
+              onStatFilterChange={setMappingStatFilter}
+              onImport={handleImportMappingItems}
+              onOpenImport={() => setIsMappingImportOpen(true)}
+              onExport={exportMappingExcel}
+              onToggleWaiting={handleToggleMappingWaiting}
+              onUpdate={handleUpdateMappingItem}
+              canManage={currentUserPermissions.canManageMapping}
+              canExcel={currentUserPermissions.canExcelMapping}
             />
           )}
 
@@ -1272,6 +1388,14 @@ export default function App() {
             ? handleImportDCDNItems
             : undefined
         }
+      />
+
+      <MappingImportModal
+        isOpen={isMappingImportOpen}
+        onClose={() => setIsMappingImportOpen(false)}
+        existingItems={mappingItems}
+        onImport={handleImportMappingItems}
+        onImportSuccess={(count) => showToast(`Đã import thành công ${count} bản ghi Mapping VTTB`, 'success')}
       />
 
       <DetailModal

@@ -21,6 +21,24 @@ export interface InventoryItem {
   updatedAt?: string;
 }
 
+export interface MappingItem {
+  id: string;
+  erpCode: string;
+  erpName: string;
+  erpUnit: string;
+  evnOriginalCode: string;
+  evnOriginalName: string;
+  evnUnit: string;
+  evnNewCode: string;
+  evnNewName: string;
+  newUnit: string;
+  warehouse: string;
+  location: string;
+  quantity: number;
+  unitPrice: number;
+  waitingToCreate: boolean;
+}
+
 export interface DCDNItem {
   id: string;
   code: string;
@@ -73,7 +91,7 @@ export interface CollaboratorPresence {
 }
 
 export type InventoryStatus = 'all' | 'match' | 'missing' | 'surplus' | 'pending';
-export type AppModule = 'inventory' | 'dcdn' | 'recovered' | 'surplus' | 'users' | 'permissions';
+export type AppModule = 'inventory' | 'mapping' | 'dcdn' | 'recovered' | 'surplus' | 'users' | 'permissions';
 
 export type AppRole = 'Quản trị viên' | 'Thủ kho' | 'Người kiểm kê';
 
@@ -98,6 +116,11 @@ export interface RolePermissions {
   canViewSurplus: boolean;
   canAddSurplus: boolean;
   canManageSurplus: boolean;
+
+  // Mapping VTTB
+  canViewMapping: boolean;
+  canManageMapping: boolean;
+  canExcelMapping: boolean;
 
   // Hệ thống
   canManageUsers: boolean;

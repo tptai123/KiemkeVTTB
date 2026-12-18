@@ -6,6 +6,7 @@ import {
   PackagePlus,
   Users,
   Shield,
+  Link2,
 } from 'lucide-react';
 import { AppModule, RolePermissions } from '../types';
 
@@ -52,6 +53,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Hàng dư',
       icon: PackagePlus,
       visible: userPermissions ? userPermissions.canViewSurplus : true,
+    },
+    {
+      id: 'mapping' as const,
+      label: 'Mapping VTTB',
+      icon: Link2,
+      visible: userPermissions ? userPermissions.canViewMapping : true,
     },
     {
       id: 'users' as const,
